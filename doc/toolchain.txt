@@ -378,4 +378,20 @@ runtime information.
 Test workflow (tests/README.md): registered suites, filtering, required
 fixtures and retained failure evidence.
 
+
+PARSER RUNTIME VIEWS                                  *toolchain-parser-runtime*
+
+Installation builds one immutable runtime directory containing links to the
+selected parser binaries and query directories. Startup reads this view when it
+matches the selected versions; missing or invalid views use individual version
+roots without writing or rebuilding files. Existing sessions keep their pinned
+parser and query versions when installations or other sessions update.
+
+For an existing store, build the view explicitly, then restart Neovim: >vim
+  :ToolchainRefreshParserRuntime
+<
+This operation does not change selected versions. Conflicting artifact names are
+rejected instead of changing runtime search precedence. Cached views and retired
+parser versions are retained; no automatic garbage collection removes live data.
+
 vim:tw=78:ts=8:noet:ft=help:norl:

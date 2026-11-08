@@ -205,29 +205,36 @@ local function intact(path, desired)
   return vim.deep_equal(actual, receipt.artifacts)
 end
 
--- Pin runtimepath to immutable versions, so installing cannot change queries
--- beneath parsers already loaded by this or another Neovim session.
-function M.activate()
+local function runtime_roots(skip_activated)
   local directory = vim.fs.joinpath(settings().install_dir, "current")
-  if vim.fn.isdirectory(directory) == 0 then
-    return
-  end
-  local paths = {}
-  for name, kind in vim.fs.dir(directory) do
-    local lang = name:match("^([a-z][a-z0-9_]*)%.json$")
-    if kind == "file" and lang and not activated[lang] then
-      local path, pointer = active(lang)
-      local receipt = activation_receipt(lang, path, pointer)
-      if receipt and receipt.parser and receipt.language == lang and vim.fn.isdirectory(path) == 1 then
-        paths[#paths + 1] = path
-        activated[lang] = path
+  local paths, languages = {}, {}
+  if vim.fn.isdirectory(directory) == 1 then
+    for name, kind in vim.fs.dir(directory) do
+      local lang = name:match("^([a-z][a-z0-9_]*)%.json$")
+      if kind == "file" and lang and not (skip_activated and activated[lang]) then
+        local path, pointer = active(lang)
+        local receipt = activation_receipt(lang, path, pointer)
+        if receipt and receipt.parser and receipt.language == lang and vim.fn.isdirectory(path) == 1 then
+          paths[#paths + 1], languages[lang] = path, path
+        end
       end
     end
   end
+  table.sort(paths)
+  return paths, languages
+end
+
+function M.refresh_runtime()
+  return require("toolchain.parser_runtime").build(settings().install_dir, runtime_roots(false))
+end
+
+-- Pin runtimepath to immutable versions, so installing cannot change queries
+-- beneath parsers already loaded by this or another Neovim session.
+function M.activate()
+  local paths, languages = runtime_roots(true)
   if #paths == 0 then
     return
   end
-  table.sort(paths)
   local present, additions = {}, {}
   -- Enumerating expanded runtime paths stats/globs every installed parser root.
   -- Literal option entries need only splitting; retain native expansion for patterns.
@@ -236,6 +243,14 @@ function M.activate()
   local existing = expanded and vim.api.nvim_list_runtime_paths() or vim.fn.split(runtime, [[\\\@<!,]])
   for _, path in ipairs(existing) do
     present[expanded and path or path:gsub("\\,", ",")] = true
+  end
+  local overlap = false
+  for _, path in ipairs(paths) do
+    overlap = overlap or present[path] == true
+  end
+  local view = not overlap and require("toolchain.parser_runtime").find(settings().install_dir, paths)
+  if view then
+    paths = { view }
   end
   for _, path in ipairs(paths) do
     if not present[path] then
@@ -248,6 +263,9 @@ function M.activate()
   if #additions > 0 then
     local current = vim.o.runtimepath
     vim.o.runtimepath = table.concat(additions, ",") .. (current ~= "" and "," .. current or "")
+  end
+  for language, path in pairs(languages) do
+    activated[language] = path
   end
 end
 
@@ -421,6 +439,10 @@ function M.install(spec, ctx)
   definition(spec.name)
   ensure(spec.name, ctx, function(ok, result)
     if ok then
+      local built, err = pcall(M.refresh_runtime)
+      if not built then
+        ctx.log("Parser runtime view unavailable; startup will use version roots: " .. tostring(err))
+      end
       ctx.done(
         result,
         result == "skipped" and "Pinned parser/query artifacts are intact"

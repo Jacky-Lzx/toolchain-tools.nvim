@@ -101,10 +101,14 @@ t.test("intact installs skip and damaged artifacts repair without switching a li
   local repaired = version("toolchain_fixture")
   assert(repaired ~= previous)
   assert(
-    vim.list_contains(vim.opt.rtp:get(), previous),
-    vim.inspect({ previous = previous, runtime = vim.opt.rtp:get() })
+    vim.uv.fs_realpath(vim.api.nvim_get_runtime_file("parser/toolchain_fixture.so", false)[1])
+      == previous .. "/parser/toolchain_fixture.so",
+    "A repaired installation switched the running parser"
   )
-  assert(not vim.list_contains(vim.opt.rtp:get(), repaired))
+  assert(
+    vim.uv.fs_realpath(vim.api.nvim_get_runtime_file("queries/toolchain_fixture/highlights.scm", false)[1])
+      == previous .. "/queries/toolchain_fixture/highlights.scm"
+  )
   tc.setup(options(revision))
   assert(
     not vim.list_contains(vim.opt.rtp:get(), repaired),

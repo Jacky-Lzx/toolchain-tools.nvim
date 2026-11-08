@@ -119,6 +119,12 @@ function M.setup()
     local result = require("toolchain.parsers").refresh_activation()
     vim.notify(("Parser activation metadata: %d updated, %d unchanged"):format(result.updated, result.unchanged))
   end, { desc = "Refresh parser activation metadata without changing installed versions" })
+  command("ToolchainRefreshParserRuntime", function()
+    local result = require("toolchain.parsers").refresh_runtime()
+    vim.notify(
+      ("Parser runtime view: %d languages; restart Neovim to use %s"):format(result.languages, result.directory)
+    )
+  end, { desc = "Build an immutable parser runtime view without changing installed versions" })
   command("ToolchainRetry", function(args)
     require("toolchain").retry(#args.fargs > 0 and args.fargs or nil)
   end, { nargs = "*", complete = completion, desc = "Retry failed, unavailable or cancelled tasks" })
@@ -151,6 +157,7 @@ function M.dispose()
     "ToolchainPrune",
     "ToolchainRollback",
     "ToolchainRefreshParsers",
+    "ToolchainRefreshParserRuntime",
     "ToolchainRetry",
     "ToolchainCancel",
     "ToolchainLog",
