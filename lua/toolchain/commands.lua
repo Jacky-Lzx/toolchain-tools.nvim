@@ -1,6 +1,7 @@
 local M = {}
 
 function M.setup()
+  local definitions = {}
   local function guarded(fn)
     return function(args)
       local ok, err = pcall(fn, args)
@@ -19,7 +20,7 @@ function M.setup()
     return result
   end
   local function command(name, fn, opts)
-    require("toolchain.user_command").create(name, guarded(fn), vim.tbl_extend("force", { force = true }, opts or {}))
+    definitions[#definitions + 1] = { name = name, callback = guarded(fn), opts = opts }
   end
   command("Toolchain", function()
     require("toolchain").open()
@@ -143,6 +144,7 @@ function M.setup()
     vim.api.nvim_buf_set_lines(0, 0, -1, false, lines)
     vim.bo.modifiable = false
   end, { desc = "Open the persistent toolchain log" })
+  require("toolchain.user_command").create_many(definitions)
 end
 
 function M.dispose()
