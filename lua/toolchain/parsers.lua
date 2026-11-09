@@ -34,7 +34,11 @@ function M.reset()
 end
 
 function M.setup(opts)
-  local configured = M.resolve(opts)
+  return M._configure(M.resolve(opts))
+end
+
+-- Internal commit phase after the coordinator validates both configurations.
+function M._configure(configured)
   require("toolchain.runtime").setup({ filetypes = configured.filetypes })
   options = configured
   registry = nil

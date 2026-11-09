@@ -53,7 +53,12 @@ function M.reset()
 end
 
 function M.setup(opts)
-  options, registry = M.resolve(opts), nil
+  return M._configure(M.resolve(opts))
+end
+
+-- Internal commit phase after the coordinator validates both configurations.
+function M._configure(configured)
+  options, registry = configured, nil
 end
 
 local function settings()

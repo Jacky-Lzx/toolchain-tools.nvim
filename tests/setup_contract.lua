@@ -8,7 +8,20 @@ local options = {
   tools = { install_dir = root .. "/tools", path = "skip" },
 }
 local caller = vim.deepcopy(options)
+local parsers, tools = require("toolchain.parsers"), require("toolchain.tools")
+local parser_resolve, tool_resolve = parsers.resolve, tools.resolve
+local parser_resolutions, tool_resolutions = 0, 0
+parsers.resolve = function(...)
+  parser_resolutions = parser_resolutions + 1
+  return parser_resolve(...)
+end
+tools.resolve = function(...)
+  tool_resolutions = tool_resolutions + 1
+  return tool_resolve(...)
+end
 plugin.setup(options)
+parsers.resolve, tools.resolve = parser_resolve, tool_resolve
+assert(parser_resolutions == 1 and tool_resolutions == 1, "setup resolved configuration more than once")
 assert(vim.deep_equal(caller, options), "setup mutated caller configuration")
 local commands = vim.api.nvim_get_commands({})
 local handlers = vim.api.nvim_get_autocmds({})
