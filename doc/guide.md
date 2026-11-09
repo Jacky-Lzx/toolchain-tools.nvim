@@ -212,6 +212,21 @@ selected versions or version contents. New installations write this metadata
 automatically. Setup does not refresh pointers; installation and `info()` retain
 full artifact validation.
 
+Startup also supports an optional `activation.json` index in each parser/tool
+store. It consolidates version pointers into one read while checking the current
+directory and each pointer's size, inode, modification time and change time.
+Missing, stale or malformed indexes fall back to the normal scan. Receipt checks,
+immutable parser versions and tool session leases still apply. Startup never
+creates or repairs an index.
+
+Installations, tool removal and rollback update these indexes atomically.
+For an existing store, run `:ToolchainRefreshParsers` and
+`:ToolchainRefreshTools` once to enable the indexed path; these commands do not
+change selected versions. Tool-only Lua callers can use
+`require("toolchain.tools").refresh_activation()` (returns `{ entries = count }`).
+Index contention or publication failure leaves the selected version intact and
+uses the normal scan until a later refresh succeeds.
+
 Setup activates current versions once per language in the session. Installation
 does not switch versions underneath a loaded parser: **restart Neovim after an
 installation to use its new parser/query versions**. Old versions are retained

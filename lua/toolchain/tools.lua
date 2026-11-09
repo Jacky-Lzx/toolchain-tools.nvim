@@ -110,16 +110,17 @@ function M.definition(package_name, unlocked)
   return vim.deepcopy(entry)
 end
 
-local function active(package_name)
+local function active(package_name, pointers)
   name(package_name)
-  local pointer = util.json(settings().install_dir .. "/current/" .. package_name .. ".json")
+  local pointer = pointers and pointers[package_name]
+    or util.json(settings().install_dir .. "/current/" .. package_name .. ".json")
   if pointer and type(pointer.version) == "string" and pointer.version:match("^[a-f0-9]+%-%d+%-%d+$") then
     return settings().install_dir .. "/versions/" .. package_name .. "/" .. pointer.version, pointer
   end
 end
 
-local function receipt(package_name, full)
-  local root, pointer = active(package_name)
+local function receipt(package_name, full, pointers)
+  local root, pointer = active(package_name, pointers)
   if
     not full
     and pointer
@@ -192,14 +193,19 @@ function M.activate()
   local current = settings().install_dir .. "/current"
   if vim.fn.isdirectory(current) == 1 then
     local packages = {}
-    for file, kind in vim.fs.dir(current) do
-      if kind == "file" and file:match("%.json$") then
-        packages[#packages + 1] = file:sub(1, -6)
+    local pointers = require("toolchain.activation_index").read(settings().install_dir, "tool")
+    if pointers then
+      packages = vim.tbl_keys(pointers)
+    else
+      for file, kind in vim.fs.dir(current) do
+        if kind == "file" and file:match("%.json$") then
+          packages[#packages + 1] = file:sub(1, -6)
+        end
       end
     end
     table.sort(packages)
     for _, package_name in ipairs(packages) do
-      local root = receipt(package_name)
+      local root = receipt(package_name, false, pointers)
       if root then
         roots[#roots + 1] = root
         if settings().path == "append" and vim.fn.isdirectory(root .. "/bin") == 1 then
@@ -287,6 +293,10 @@ local function intact(root, desired)
   return ok and vim.deep_equal(actual, expected)
 end
 
+function M.refresh_activation()
+  return require("toolchain.activation_index").refresh(settings().install_dir, "tool")
+end
+
 local function publish(package_name, root, value)
   local directory = settings().install_dir .. "/current"
   vim.fn.mkdir(directory, "p")
@@ -304,6 +314,9 @@ local function publish(package_name, root, value)
     uv.fs_unlink(pointer)
   end
   assert(ok, err)
+  -- The current pointer is authoritative. Index contention or I/O failure may
+  -- only disable the fast path, never undo a successfully selected version.
+  pcall(M.refresh_activation)
 end
 
 local function same_location(a, b)
@@ -358,6 +371,7 @@ function M.remove(package_name)
   local ok, err = uv.fs_unlink(settings().install_dir .. "/current/" .. package_name .. ".json")
   unlock()
   assert(ok, err)
+  pcall(M.refresh_activation)
   M.activate()
   return root -- Retained for already running processes; no automatic garbage collection.
 end

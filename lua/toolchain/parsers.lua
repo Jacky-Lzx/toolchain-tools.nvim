@@ -92,8 +92,9 @@ local function definition(name, visiting)
   return entry
 end
 
-local function active(name)
-  local current = util.json(vim.fs.joinpath(settings().install_dir, "current", name .. ".json"))
+local function active(name, pointers)
+  local current = pointers and pointers[name]
+    or util.json(vim.fs.joinpath(settings().install_dir, "current", name .. ".json"))
   if
     type(current) ~= "table"
     or type(current.version) ~= "string"
@@ -174,6 +175,7 @@ function M.refresh_activation()
       result[field] = result[field] + 1
     end
   end
+  require("toolchain.activation_index").refresh(settings().install_dir, "parser")
   return result
 end
 
@@ -212,14 +214,26 @@ end
 local function runtime_roots(skip_activated)
   local directory = vim.fs.joinpath(settings().install_dir, "current")
   local paths, languages = {}, {}
+  local function add(lang, pointers)
+    if not (skip_activated and activated[lang]) then
+      local path, pointer = active(lang, pointers)
+      local receipt = activation_receipt(lang, path, pointer)
+      if receipt and receipt.parser and receipt.language == lang and vim.fn.isdirectory(path) == 1 then
+        paths[#paths + 1], languages[lang] = path, path
+      end
+    end
+  end
   if vim.fn.isdirectory(directory) == 1 then
-    for name, kind in vim.fs.dir(directory) do
-      local lang = name:match("^([a-z][a-z0-9_]*)%.json$")
-      if kind == "file" and lang and not (skip_activated and activated[lang]) then
-        local path, pointer = active(lang)
-        local receipt = activation_receipt(lang, path, pointer)
-        if receipt and receipt.parser and receipt.language == lang and vim.fn.isdirectory(path) == 1 then
-          paths[#paths + 1], languages[lang] = path, path
+    local pointers = require("toolchain.activation_index").read(settings().install_dir, "parser")
+    if pointers then
+      for lang in pairs(pointers) do
+        add(lang, pointers)
+      end
+    else
+      for name, kind in vim.fs.dir(directory) do
+        local lang = name:match("^([a-z][a-z0-9_]*)%.json$")
+        if kind == "file" and lang then
+          add(lang)
         end
       end
     end
@@ -229,7 +243,11 @@ local function runtime_roots(skip_activated)
 end
 
 function M.refresh_runtime()
-  return require("toolchain.parser_runtime").build(settings().install_dir, runtime_roots(false))
+  local result = require("toolchain.parser_runtime").build(settings().install_dir, runtime_roots(false))
+  -- An optional cache failure must never turn successful parser publication
+  -- into a failed install or make its selected version disappear.
+  pcall(require("toolchain.activation_index").refresh, settings().install_dir, "parser")
+  return result
 end
 
 -- Pin runtimepath to immutable versions, so installing cannot change queries

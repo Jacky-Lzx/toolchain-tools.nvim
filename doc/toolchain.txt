@@ -102,6 +102,9 @@ COMMANDS                                                  *toolchain-commands*
     Setup uses receipt size/mtime to avoid decoding unchanged receipts; old or
     stale descriptors fall back to receipt JSON. Full info/install checks
         remain.
+:ToolchainRefreshTools                                *:ToolchainRefreshTools*
+    Refresh the optional tool activation index without changing selected
+    versions, tool files or project locks.
 :checkhealth toolchain
     Validate declarations and report backend availability without installing.
 
@@ -360,6 +363,13 @@ handlers or commands. Repeating setup must not accumulate automatic
 registrations.
 
 Parser and tool options are both validated before activation changes.
+Startup can read activation.json snapshots instead of individual version
+pointers. Directory and pointer size, inode, mtime and ctime are checked before
+using a snapshot; missing, stale or malformed indexes fall back to scanning.
+Installation, tool removal and rollback refresh indexes atomically. Existing
+stores can opt in with :ToolchainRefreshParsers and :ToolchainRefreshTools.
+Startup never creates or repairs these indexes. Receipt validation and live
+session protection remain in effect, including when an index is unavailable.
 `dispose()` closes the scheduling UI, removes owned commands and forgets
 scheduling options. Like setup, it rejects queued/running installations or
 active lock operations. It does not uninstall assets, remove PATH/runtimepath

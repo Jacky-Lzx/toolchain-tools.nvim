@@ -200,4 +200,36 @@ t.test("activation metadata avoids receipt decoding and falls back on stale or o
   parsers.setup()
 end)
 
+t.test("indexed parser activation keeps receipt validation and avoids pointer reads", function()
+  local parsers, util = require("toolchain.parsers"), require("toolchain.parser_util")
+  local root = vim.fs.normalize(vim.fn.stdpath("state") .. "/indexed-parsers")
+  local original = vim.o.runtimepath
+  local roots = {}
+  vim.fn.mkdir(root .. "/current", "p")
+  for _, name in ipairs({ "indexed_good", "indexed_changed" }) do
+    local path = root .. "/versions/" .. name .. "/aaaa-1-1"
+    roots[name] = path
+    vim.fn.mkdir(path, "p")
+    util.write_json(path .. "/receipt.json", { schema = 1, language = name, parser = {} })
+    util.write_json(root .. "/current/" .. name .. ".json", { version = "aaaa-1-1" })
+  end
+  parsers.setup({ install_dir = root, filetypes = false })
+  parsers.refresh_activation()
+  util.write_json(roots.indexed_changed .. "/receipt.json", { schema = 1, language = "wrong", parser = {} })
+  local json, reads = util.json, {}
+  util.json = function(path)
+    assert(not path:find("/current/", 1, true), "Indexed activation read a pointer JSON")
+    reads[path] = true
+    return json(path)
+  end
+  local ok, err = pcall(parsers.activate)
+  util.json = json
+  assert(ok, err)
+  assert(not reads[roots.indexed_good .. "/receipt.json"])
+  assert(reads[roots.indexed_changed .. "/receipt.json"])
+  local paths = vim.api.nvim_list_runtime_paths()
+  assert(vim.list_contains(paths, roots.indexed_good) and not vim.list_contains(paths, roots.indexed_changed))
+  vim.o.runtimepath = original
+  parsers.setup()
+end)
 t.done()

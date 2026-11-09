@@ -120,6 +120,10 @@ function M.setup()
     local result = require("toolchain.parsers").refresh_activation()
     vim.notify(("Parser activation metadata: %d updated, %d unchanged"):format(result.updated, result.unchanged))
   end, { desc = "Refresh parser activation metadata without changing installed versions" })
+  command("ToolchainRefreshTools", function()
+    local result = require("toolchain.tools").refresh_activation()
+    vim.notify(("Tool activation index: %d entries"):format(result.entries))
+  end, { desc = "Refresh tool activation metadata without changing installed versions" })
   command("ToolchainRefreshParserRuntime", function()
     local result = require("toolchain.parsers").refresh_runtime()
     vim.notify(
@@ -159,6 +163,7 @@ function M.dispose()
     "ToolchainPrune",
     "ToolchainRollback",
     "ToolchainRefreshParsers",
+    "ToolchainRefreshTools",
     "ToolchainRefreshParserRuntime",
     "ToolchainRetry",
     "ToolchainCancel",

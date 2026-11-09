@@ -33,6 +33,7 @@ end)
 
 t.test("independent install publishes wrappers, resource paths and matching receipts", function()
   t.eq(run().state, "installed")
+  assert(require("toolchain.activation_index").read(install, "tool").fixture)
   local info = tools.info("fixture")
   assert(info.intact and tools.executable("fixture", "fixture-tool"))
   t.eq(vim.system({ tools.executable("fixture", "fixture-tool") }, { text = true }):wait().stdout, "1.0.0\n")
@@ -66,6 +67,20 @@ t.test("failed upgrade retains the prior version and removes incomplete director
   t.eq(tools.info("fixture").current, previous)
   assert(vim.fn.executable(tools.executable("fixture", "fixture-tool")) == 1)
   setup()
+end)
+
+t.test("index publication failure cannot roll back or delete a selected tool", function()
+  local index = require("toolchain.activation_index")
+  local refresh = index.refresh
+  local previous = tools.path("fixture")
+  vim.fn.writefile({ "damaged fixture" }, previous .. "/libexec/fixture")
+  index.refresh = function()
+    error("fixture unavailable index")
+  end
+  t.eq(run().state, "installed")
+  index.refresh = refresh
+  assert(tools.path("fixture") ~= previous and tools.installed("fixture").intact)
+  assert(not index.read(install, "tool"), "Failed publication left a valid stale index")
 end)
 
 t.test("locks reject simultaneous writers and retry after release", function()
@@ -116,6 +131,7 @@ t.test("uninstall deactivates the package and retains files for running processe
   vim.cmd("ToolchainUninstall tool:fixture")
   assert(tools.path("fixture") == nil and tools.executable("fixture", "fixture-tool") == nil)
   assert(vim.fn.isdirectory(old) == 1 and not vim.env.PATH:find(old, 1, true))
+  t.eq(require("toolchain.activation_index").read(install, "tool"), {})
 end)
 
 t.done()
